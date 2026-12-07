@@ -25,12 +25,12 @@ async function boot() {
       await renderDashboard();
     } else renderLogin();
   } catch {
-    app.innerHTML = `<section class="login-shell"><div class="login-card"><img src="/assets/brand/beicustil-original.svg?v=2026-12-brand-fit-1" alt="BeiCuStil"><p class="eyebrow">Administrare locală</p><h1>Serverul nu răspunde.</h1><p class="subtle">Pornește serverul cu <code>python server.py</code>, apoi reîncarcă pagina.</p></div></section>`;
+    app.innerHTML = `<section class="login-shell"><div class="login-card"><img src="/assets/brand/beicustil-original.svg?v=2026-12-brand-palette-1" alt="BeiCuStil"><p class="eyebrow">Administrare locală</p><h1>Serverul nu răspunde.</h1><p class="subtle">Pornește serverul cu <code>python server.py</code>, apoi reîncarcă pagina.</p></div></section>`;
   }
 }
 
 function renderLogin(error = "") {
-  app.innerHTML = `<section class="login-shell"><form class="login-card" id="login-form"><img src="/assets/brand/beicustil-original.svg?v=2026-12-brand-fit-1" alt="BeiCuStil"><p class="eyebrow">Spațiu de administrare</p><h1>Bun venit înapoi.</h1><p class="subtle">Gestionează catalogul local BeiCuStil. Introdu parola afișată în terminal la pornirea serverului. Parola rămâne salvată local în data/admin-password.txt.</p><div class="field"><label for="admin-password">Parolă de administrator</label><input id="admin-password" name="password" type="password" autocomplete="current-password" required autofocus></div>${error ? `<p class="subtle" role="alert">${escapeHTML(error)}</p>` : ""}<button class="button" type="submit">Intră în administrare</button><p class="login-help">Acces disponibil numai pe acest calculator. Modificările sunt păstrate local în SQLite și nu schimbă exportul original al catalogului.</p></form></section>`;
+  app.innerHTML = `<section class="login-shell"><form class="login-card" id="login-form"><img src="/assets/brand/beicustil-original.svg?v=2026-12-brand-palette-1" alt="BeiCuStil"><p class="eyebrow">Spațiu de administrare</p><h1>Bun venit înapoi.</h1><p class="subtle">Gestionează catalogul local BeiCuStil. Introdu parola afișată în terminal la pornirea serverului. Parola rămâne salvată local în data/admin-password.txt.</p><div class="field"><label for="admin-password">Parolă de administrator</label><input id="admin-password" name="password" type="password" autocomplete="current-password" required autofocus></div>${error ? `<p class="subtle" role="alert">${escapeHTML(error)}</p>` : ""}<button class="button" type="submit">Intră în administrare</button><p class="login-help">Acces disponibil numai pe acest calculator. Modificările sunt păstrate local în SQLite și nu schimbă exportul original al catalogului.</p></form></section>`;
   document.querySelector("#admin-password")?.focus();
 }
 
@@ -68,7 +68,7 @@ async function renderDashboard() {
   const topPagesMarkup = topPages.length ? topPages.map((page) => `<tr><td><code>${escapeHTML(page.path)}</code></td><td>${Number(page.pageViews).toLocaleString("ro-RO")}</td><td>${formatDuration(page.averageDurationSeconds)}</td><td>${Number(page.productViews).toLocaleString("ro-RO")}</td><td>${Number(page.cartAdds).toLocaleString("ro-RO")}</td></tr>`).join("") : `<tr><td class="empty" colspan="5">Nu există încă vizite măsurate. Datele apar pe măsură ce vizitatorii navighează în magazin.</td></tr>`;
   const categoryOptions = state.categories.map((category) => `<option value="${escapeHTML(category.id)}" ${state.category === String(category.id) ? "selected" : ""}>${escapeHTML(category.name)}</option>`).join("");
   app.innerHTML = `<div class="admin-shell">
-    <header class="topbar"><div class="topbar-brand"><a href="/"><img src="/assets/brand/beicustil-original.svg?v=2026-12-brand-fit-1" alt="BeiCuStil \u00b7 Acas\u0103"></a><span class="topbar-label">Administrare local\u0103</span></div>
+    <header class="topbar"><div class="topbar-brand"><a href="/"><img src="/assets/brand/beicustil-original.svg?v=2026-12-brand-palette-1" alt="BeiCuStil \u00b7 Acas\u0103"></a><span class="topbar-label">Administrare local\u0103</span></div>
       <div class="topbar-actions"><button class="button secondary" type="button" data-action="settings">Personalizeaz\u0103 magazinul</button><a class="button secondary" href="/" target="_blank" rel="noopener">Vezi magazinul</a><button class="button secondary" type="button" data-action="logout">Ie\u0219ire</button></div>
     </header>
     <main class="admin-main"><div class="page-heading"><div><p class="eyebrow">Spa\u021biul t\u0103u de lucru</p><h1>Catalogul magazinului</h1><p>Statistici pentru întregul catalog și instrumente pentru produsele locale.</p></div><button class="button" type="button" data-action="create">+ Adaug\u0103 produs</button></div>
@@ -186,7 +186,7 @@ async function onSubmit(event) {
       heroEyebrow: String(data.get("heroEyebrow") || "").trim(),
       heroTitle: String(data.get("heroTitle") || "").trim(),
       heroCopy: String(data.get("heroCopy") || "").trim(),
-      wine: String(data.get("wine") || "#6b1d2e"),
+      wine: String(data.get("wine") || "#8f2639"),
       gold: String(data.get("gold") || "#c9a96e"),
       freeShippingFromLei: Number(data.get("freeShippingFromLei")),
     };

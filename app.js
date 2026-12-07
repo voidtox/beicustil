@@ -18,7 +18,7 @@ const DEFAULT_SITE_SETTINGS = {
   heroEyebrow: "O colecție aleasă cu grijă",
   heroTitle: "Bunul gust\nse împarte.",
   heroCopy: "Vinuri de poveste, spirtoase de colecție și mici descoperiri pentru întâlniri de ținut minte.",
-  wine: "#6b1d2e",
+  wine: "#8f2639",
   gold: "#c9a96e",
   freeShippingFromLei: 500,
 };
@@ -90,12 +90,13 @@ document.addEventListener("change", handleChange);
 document.addEventListener("input", handleInput);
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 window.addEventListener("hashchange", () => {
+  const useViewTransition = document.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const updateRoute = () => {
     closeCartDrawer(true, false);
     window.scrollTo(0, 0);
-    render();
+    render({ animateRoute: !useViewTransition });
   };
-  if (document.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  if (useViewTransition) {
     document.startViewTransition(updateRoute);
   } else updateRoute();
 });
@@ -259,7 +260,7 @@ function handleAnalyticsVisibilityChange() {
   else if (state.analyticsPath && !state.analyticsStartedAt) state.analyticsStartedAt = Date.now();
 }
 
-function render() {
+function render({ animateRoute = true } = {}) {
   if (!state.products.length) return;
   const { path, query } = routeParts();
   trackPageView(path);
@@ -284,8 +285,10 @@ function render() {
   updateActiveNavigation(path);
   document.title = `${pageTitle(path)} | BeiCuStil`;
   app.classList.remove("route-enter");
-  void app.offsetWidth;
-  app.classList.add("route-enter");
+  if (animateRoute) {
+    void app.offsetWidth;
+    app.classList.add("route-enter");
+  }
   observePageReveals();
 }
 
@@ -314,7 +317,14 @@ function renderHome() {
   const featureProduct = state.products.find((product) => product.slug === "beciul-domnesc-grand-reserve-cabernet-sauvignon");
   const featureImage = productCardImage(featureProduct) || "assets/brand/image-fallback.svg";
   const featureImageAlt = featureProduct ? "Beciul Domnesc Grand Reserve Cabernet Sauvignon" : "";
-  const personalized = Object.values(state.discovery.categories || {}).some((score) => Number(score) > 0);
+  const preferences = Array.isArray(state.discovery.preferences) ? state.discovery.preferences : [];
+  const personalized = preferences.length > 0 || Object.values(state.discovery.categories || {}).some((score) => Number(score) > 0);
+  const recommendationTitle = preferences.length
+    ? "O selecție pe gustul tău."
+    : personalized ? "Descoperă următoarea ta poveste." : "Un vin bun face loc poveștilor.";
+  const recommendationCopy = personalized
+    ? "Sugestii construite local din categoriile și produsele pe care le-ai explorat."
+    : "Explorează vinuri, spumante și distilate alese pentru mesele care se lungesc.";
   const stories = state.pages.filter((page) => page.type === "page" && page.slug.startsWith("top-")).slice(0, 3);
   const brandNames = state.brands.slice(0, 12).map((brand) => `<span>${escapeHTML(brand.name)}</span>`).join("");
   app.innerHTML = `
@@ -337,9 +347,17 @@ function renderHome() {
       <div class="section-heading"><div><p class="eyebrow">Ce \u021bi-ar pl\u0103cea?</p><h2>Exploreaz\u0103 dup\u0103 gust.</h2><p>Intr\u0103 \xeen lumea vinurilor, a bulelor de s\u0103rb\u0103toare \u0219i a distilatelor cu caracter.</p></div><a class="text-link" href="#/shop">Toate produsele <span aria-hidden="true">\u2197</span></a></div>
       <div class="category-grid">${categories.map((category, index) => categoryCard(category, categoryHighlights[index])).join("")}</div>
     </section>
-    <section class="section section-soft">
+    <section class="section section-soft home-recommendations">
       <div class="page-shell">
-        <div class="section-heading"><div><p class="eyebrow">${personalized ? "O selec\u021bie pe gustul t\u0103u" : "Sticle alese cu grij\u0103"}</p><h2>${personalized ? "Descoper\u0103 urm\u0103toarea ta poveste." : "Un vin bun face loc pove\u0219tilor."}</h2><p>${personalized ? "Sugestii construite local din categoriile \u0219i pre\u021burile pe care le-ai explorat." : "Exploreaz\u0103 vinuri, spumante \u0219i distilate alese pentru mesele care se lungesc."}</p></div><a class="text-link" href="#/shop">Vezi magazinul <span aria-hidden="true">\u2197</span></a></div>
+        <div class="section-heading"><div><p class="eyebrow">${personalized ? "O selec\u021bie pe gustul t\u0103u" : "Sticle alese cu grij\u0103"}</p><h2>${recommendationTitle}</h2><p>${recommendationCopy}</p></div><a class="text-link" href="#/shop">Vezi magazinul <span aria-hidden="true">\u2197</span></a></div>
+        <div class="home-personalizer">
+          <div class="home-personalizer-copy"><strong>Ce ți-ar plăcea astăzi?</strong><span>Alege una sau mai multe categorii și potrivim selecția.</span></div>
+          <div class="taste-chip-list" role="group" aria-label="Personalizează recomandările">
+            ${categories.map((category) => `<button class="taste-chip${preferences.includes(category.slug) ? " is-selected" : ""}" type="button" data-action="home-taste" data-slug="${escapeHTML(category.slug)}" aria-pressed="${preferences.includes(category.slug)}">${escapeHTML(category.name)}<span aria-hidden="true">${preferences.includes(category.slug) ? "✓" : "+"}</span></button>`).join("")}
+            ${personalized ? '<button class="taste-reset" type="button" data-action="clear-taste">Resetează sugestiile</button>' : ""}
+          </div>
+          <small class="personalizer-note">Sugestiile se adaptează doar în acest browser; preferințele nu sunt trimise nicăieri.</small>
+        </div>
         <div class="product-grid">${popular.map(productCard).join("")}</div>
       </div>
     </section>
@@ -391,16 +409,24 @@ function categoryCard(category, product = null) {
 function selectFeaturedProducts() {
   const profile = state.discovery || {};
   const interested = Object.entries(profile.categories || {}).filter(([, score]) => Number(score) > 0);
-  if (interested.length) {
+  const preferences = Array.isArray(profile.preferences) ? profile.preferences : [];
+  const cartIds = new Set(state.cart.map((item) => String(item.id)));
+  const favoriteIds = new Set(state.favorites.map(String));
+  const viewedIds = new Set((Array.isArray(profile.viewed) ? profile.viewed : []).slice(0, 8).map((item) => String(item.id)));
+  if (interested.length || preferences.length) {
     const priceTarget = Number(profile.averagePriceMinor || 0);
     const preferred = new Map(interested);
     return state.products
-      .filter((product) => product.inStock && product.purchasable !== false)
+      .filter((product) => product.inStock && product.purchasable !== false && !cartIds.has(String(product.id)) && !favoriteIds.has(String(product.id)))
       .map((product) => {
-        const categoryScore = (product.categories || []).reduce((sum, category) => sum + Number(preferred.get(String(category.slug || category.id)) || 0), 0);
+        const categoryKeys = (product.categories || []).map((category) => String(category.slug || category.id));
+        const categoryScore = categoryKeys.reduce((sum, key) => sum + Number(preferred.get(key) || 0) * 0.8, 0);
+        const preferenceScore = categoryKeys.some((key) => preferences.includes(key)) ? 30 : 0;
         const price = Number(product.priceMinor || 0);
         const priceScore = priceTarget ? Math.max(0, 3 - Math.abs(price - priceTarget) / priceTarget * 4) : 0;
-        return { product, score: categoryScore + priceScore + Math.min(Number(product.rating || 0), 5) * 0.1 };
+        const qualityScore = Math.min(Number(product.rating || 0), 5) * 0.15;
+        const viewedPenalty = viewedIds.has(String(product.id)) ? 2 : 0;
+        return { product, score: preferenceScore + categoryScore + priceScore + qualityScore - viewedPenalty };
       })
       .sort((a, b) => b.score - a.score || Number(b.product.reviewCount || 0) - Number(a.product.reviewCount || 0))
       .slice(0, 8).map(({ product }) => product);
@@ -948,6 +974,28 @@ function emptyState(title, text, label, href) {
 
 function handleClick(event) {
   const actionControl = event.target.closest("[data-action]");
+  if (actionControl?.dataset.action === "home-taste") {
+    const profile = state.discovery && typeof state.discovery === "object" ? state.discovery : {};
+    const preferences = Array.isArray(profile.preferences) ? profile.preferences : [];
+    const slug = actionControl.dataset.slug;
+    profile.preferences = preferences.includes(slug)
+      ? preferences.filter((item) => item !== slug)
+      : [...preferences, slug];
+    state.discovery = profile;
+    saveStorage(STORAGE_KEYS.discovery, profile);
+    renderHome();
+    observePageReveals();
+    showToast("Gata — sugestiile tale sunt actualizate.");
+    return;
+  }
+  if (actionControl?.dataset.action === "clear-taste") {
+    state.discovery = { categories: {}, viewed: [], averagePriceMinor: 0, preferences: [] };
+    saveStorage(STORAGE_KEYS.discovery, state.discovery);
+    renderHome();
+    observePageReveals();
+    showToast("Am resetat sugestiile. Poți alege din nou oricând.");
+    return;
+  }
   if (actionControl?.dataset.action === "open-cart") {
     event.preventDefault();
     openCartDrawer();
