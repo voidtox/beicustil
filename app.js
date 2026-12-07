@@ -48,6 +48,7 @@ const state = {
 const app = document.querySelector("#app");
 const toastRegion = document.querySelector("#toast-region");
 const ageOverlay = document.querySelector("#age-overlay");
+const localApiEnabled = ["localhost", "127.0.0.1"].includes(window.location.hostname);
 let revealObserver = null;
 
 document.querySelector("#current-year").textContent = String(new Date().getFullYear());
@@ -108,10 +109,10 @@ async function loadStorefront() {
     const [products, categories, brands, pages] = await Promise.all(
       Object.entries(DATA_FILES).map(async ([key, url]) => {
         let response;
-        if (key === "products") {
+        if (key === "products" && localApiEnabled) {
           response = await fetch("/api/catalog/products").catch(() => null);
-          if (!response?.ok) response = await fetch(url);
-        } else response = await fetch(url);
+        }
+        if (!response?.ok) response = await fetch(url);
         if (!response.ok) throw new Error(`Could not load ${url} (${response.status}).`);
         return [key, await response.json()];
       }),
@@ -121,10 +122,12 @@ async function loadStorefront() {
     state.categories = data.categories;
     state.brands = data.brands;
     state.pages = data.pages;
-    try {
-      const settingsResponse = await fetch("/api/store/settings");
-      if (settingsResponse.ok) state.settings = { ...DEFAULT_SITE_SETTINGS, ...await settingsResponse.json() };
-    } catch { /* The static JSON storefront remains usable without local settings. */ }
+    if (localApiEnabled) {
+      try {
+        const settingsResponse = await fetch("/api/store/settings");
+        if (settingsResponse.ok) state.settings = { ...DEFAULT_SITE_SETTINGS, ...await settingsResponse.json() };
+      } catch { /* The static JSON storefront remains usable without local settings. */ }
+    }
     try {
       const producerResponse = await fetch("assets/producers/manifest.json");
       if (producerResponse.ok) state.producerImages = await producerResponse.json();
@@ -237,6 +240,7 @@ function trackPageView(path) {
 }
 
 function recordAnalyticsEvent(event, path = state.analyticsPath, durationSeconds = 0) {
+  if (!localApiEnabled) return;
   fetch("/api/analytics", {
     method: "POST",
     credentials: "same-origin",
@@ -311,24 +315,45 @@ function observePageReveals() {
 }
 
 function renderHome() {
-  const popular = selectFeaturedProducts().slice(0, 4);
+  const popular = selectFeaturedProducts();
   const featuredIds = new Set(popular.map((product) => String(product.id)));
-  const saleProducts = rankProducts(state.products.filter((product) => product.onSale && product.inStock && product.purchasable !== false && !featuredIds.has(String(product.id)))).slice(0, 3);
+  const saleProducts = rankProducts(state.products.filter((product) => product.onSale && product.inStock && product.purchasable !== false && !featuredIds.has(String(product.id)))).slice(0, 4);
   const categories = featuredCategories();
   const categoryHighlights = selectCategoryHighlights(categories);
-  const featureProduct = state.products.find((product) => product.slug === "beciul-domnesc-grand-reserve-cabernet-sauvignon");
-  const featureImage = productCardImage(featureProduct) || "assets/brand/image-fallback.svg";
-  const featureImageAlt = featureProduct ? "Beciul Domnesc Grand Reserve Cabernet Sauvignon" : "";
   const preferences = Array.isArray(state.discovery.preferences) ? state.discovery.preferences : [];
   const personalized = preferences.length > 0 || Object.values(state.discovery.categories || {}).some((score) => Number(score) > 0);
   const recommendationTitle = preferences.length
     ? "O selecție pe gustul tău."
-    : personalized ? "Descoperă următoarea ta poveste." : "Un vin bun face loc poveștilor.";
+    : personalized ? "Descoperă următoarea ta poveste." : "Etichete alese cu grijă.";
   const recommendationCopy = personalized
     ? "Sugestii construite local din categoriile și produsele pe care le-ai explorat."
-    : "Explorează vinuri, spumante și distilate alese pentru mesele care se lungesc.";
-  const stories = state.pages.filter((page) => page.type === "page" && page.slug.startsWith("top-")).slice(0, 3);
-  const brandNames = state.brands.slice(0, 12).map((brand) => `<span>${escapeHTML(brand.name)}</span>`).join("");
+    : "Descoperă selecția BeiCuStil: vinuri, spumante și distilate pentru mesele care se lungesc.";
+  const storySlugs = ["top-10-feteasca-alba", "top-10-tamaioasa-romaneasca", "top-10-cognac-vsop"];
+  const stories = storySlugs.map((slug) => state.pages.find((page) => page.slug === slug)).filter(Boolean);
+  const producerSlugs = [
+    "1000-de-chipuri", "crama-alira", "aurelia-visinescu-domeniile-sahateni",
+    "crama-avincis", "balla-geza", "crama-basilescu", "crama-bauer",
+    "beciul-domnesc", "budureasca", "carastelec", "davino", "domeniul-bogdan",
+  ];
+  const featuredBrands = producerSlugs
+    .map((slug) => state.brands.find((brand) => brand.slug === slug))
+    .filter((brand) => brand && state.producerImages[brand.slug]);
+  const producerCards = featuredBrands.map((brand) => {
+    const image = state.producerImages[brand.slug];
+    return `<a class="home-brand-card" href="#/shop?brand=${encodeURIComponent(brand.id)}" aria-label="Explorează produsele ${escapeHTML(brand.name)}">
+      <img src="assets/producers/${escapeHTML(image)}" alt="" loading="lazy" decoding="async" width="250" height="250">
+      <span>${escapeHTML(brand.name)}</span>
+    </a>`;
+  }).join("");
+  const campaigns = [
+    { image: "miorita-campaign.webp", alt: "Miorița — cumperi 2, primești 3", label: "Vezi oferta Miorița" },
+    { image: "grand-reserve-campaign.jpg", alt: "Pachete speciale Grand Reserve", label: "Descoperă Grand Reserve" },
+    { image: "rose-verite-campaign.jpg", alt: "Pachete speciale Rosé Verité", label: "Descoperă Rosé Verité" },
+  ];
+  const campaignCards = campaigns.map((campaign) => `<a class="home-campaign-card" href="#/shop?sale=1" aria-label="${escapeHTML(campaign.label)}">
+    <img src="assets/campaigns/${escapeHTML(campaign.image)}" alt="${escapeHTML(campaign.alt)}" loading="lazy" decoding="async" width="983" height="534">
+    <span>${escapeHTML(campaign.label)} <i aria-hidden="true">↗</i></span>
+  </a>`).join("");
   const heroTitle = escapeHTML(state.settings.heroTitle).split(String.fromCharCode(10)).map((line, index) => `<span${index === 1 ? ' class="home-hero-title-accent"' : ""}>${line}</span>`).join("<br>");
   app.innerHTML = `
     <section class="home-hero">
@@ -337,7 +362,7 @@ function renderHome() {
           <p class="home-hero-kicker"><span>${escapeHTML(state.settings.heroEyebrow)}</span><i aria-hidden="true"></i><span>BEICUSTIL · DIN 2016</span></p>
           <h1>${heroTitle}</h1>
           <p class="home-hero-description">${escapeHTML(state.settings.heroCopy)}</p>
-          <div class="home-hero-actions"><a class="button button-dark" href="#/shop">Descoperă magazinul <span aria-hidden="true">↗</span></a><a class="home-hero-secondary" href="#/category/vinuri">Vezi vinurile <span aria-hidden="true">→</span></a></div>
+          <div class="home-hero-actions"><a class="button button-dark" href="#/shop">Descoperă magazinul <span aria-hidden="true">↗</span></a><a class="home-hero-secondary" href="#/shop?sale=1">Vezi ofertele <span aria-hidden="true">→</span></a></div>
           <div class="home-hero-signature"><span class="home-hero-seal" aria-hidden="true">B</span><span>Etichete alese cu grijă<br><strong>Povești de împărțit</strong></span></div>
         </div>
         <figure class="home-hero-art">
@@ -370,24 +395,24 @@ function renderHome() {
         <div class="product-grid">${popular.map(productCard).join("")}</div>
       </div>
     </section>
-    ${saleProducts.length ? `<section class="section home-offers">
-      <div class="page-shell home-offers-layout">
-        <div class="home-offers-intro"><p class="eyebrow">Oferte alese</p><h2>Un răsfăț<br>la un preț bun.</h2><p>Descoperă etichete speciale din selecția BeiCuStil, la prețuri de neratat.</p><a class="button button-dark" href="#/shop?sale=1">Vezi toate ofertele <span aria-hidden="true">↗</span></a><span class="home-offers-note">Selecție actualizată din catalog</span></div>
+    <section class="section page-shell home-campaigns">
+      <div class="section-heading"><div><p class="eyebrow">Promoții și cadouri</p><h2>Un motiv în plus să sărbătorești.</h2><p>Descoperă campaniile și pachetele speciale din selecția BeiCuStil.</p></div><a class="text-link" href="#/shop?sale=1">Vezi toate ofertele <span aria-hidden="true">↗</span></a></div>
+      <div class="home-campaign-grid">${campaignCards}</div>
+    </section>
+    ${saleProducts.length ? `<section class="section section-soft home-offers">
+      <div class="page-shell">
+        <div class="section-heading"><div><p class="eyebrow">Reduceri active</p><h2>Oferte bune, alese cu grijă.</h2><p>Etichete speciale la prețuri actualizate din catalog.</p></div><a class="text-link" href="#/shop?sale=1">Descoperă toate reducerile <span aria-hidden="true">↗</span></a></div>
         <div class="home-offers-products product-grid">${saleProducts.map(productCard).join("")}</div>
       </div>
     </section>` : ""}
-    <section class="home-producer">
-      <div class="home-producer-inner">
-        <figure class="home-producer-visual"><img src="${escapeHTML(featureImage)}" alt="${escapeHTML(featureImageAlt)}" loading="lazy" decoding="async" width="1000" height="1000"><figcaption>O STICLĂ · O POVESTE</figcaption></figure>
-        <div class="home-producer-content"><p class="eyebrow">Din crame și distilerii</p><h2>Descoperă locul<br>din spatele etichetei.</h2><p>Oameni, terroir și tradiții care dau fiecărei sticle un rost aparte. Găsește producătorii și explorează selecția lor.</p><a class="button button-dark" href="#/page/crame">Cunoaște producătorii <span aria-hidden="true">↗</span></a></div>
-        <span class="home-producer-mark" aria-hidden="true">B·S</span>
-      </div>
-    </section>
     <section class="section page-shell home-journal">
-      <div class="section-heading"><div><p class="eyebrow">Top produse · ghiduri · idei</p><h2>Inspirație pentru următorul toast.</h2><p>Selecții și recomandări care te ajută să găsești sticla potrivită.</p></div><a class="text-link" href="#/page/topuri">Răsfoiește toate topurile <span aria-hidden="true">↗</span></a></div>
-      <div class="journal-grid">${(stories.length ? stories : state.pages.filter((page) => page.type === "post")).map(storyCard).join("") || '<a class="journal-card" href="#/page/topuri"><p class="eyebrow">Ghid de selecție</p><h3>Descoperă topurile BeiCuStil</h3><p>Recomandări pentru următoarea ta ocazie.</p></a>'}</div>
+      <div class="section-heading"><div><p class="eyebrow">Top produse</p><h2>Recomandări de la BeiCuStil.</h2><p>Ghiduri și selecții care te ajută să găsești următoarea sticlă preferată.</p></div><a class="text-link" href="#/page/topuri">Vezi toate topurile <span aria-hidden="true">↗</span></a></div>
+      <div class="journal-grid">${(stories.length ? stories : state.pages.filter((page) => page.type === "post").slice(0, 3)).map(storyCard).join("") || '<a class="journal-card" href="#/page/topuri"><span class="journal-card-image"><span class="journal-card-fallback" aria-hidden="true">B</span></span><span class="journal-card-copy"><span class="eyebrow">Selecție · BeiCuStil</span><h3>Descoperă topurile BeiCuStil</h3><span class="journal-card-excerpt">Recomandări pentru următoarea ta ocazie.</span><span class="journal-card-link">Vezi toate topurile <i aria-hidden="true">↗</i></span></span></a>'}</div>
     </section>
-    <section class="home-brands" aria-label="Producători selectați"><div class="home-brands-heading"><p class="eyebrow">Din România și din lume</p><h2>Producători pe care îi îndrăgim.</h2></div><div class="brand-ribbon">${brandNames}</div></section>`;
+    <section class="home-brands" aria-label="Producători selectați">
+      <div class="home-brands-heading"><p class="eyebrow">Din România și din lume</p><h2>Producători pe care îi îndrăgim.</h2><a class="text-link" href="#/page/crame">Cunoaște toate cramele <span aria-hidden="true">↗</span></a></div>
+      <div class="home-brand-grid">${producerCards}</div>
+    </section>`;
   attachImageFallbacks();
 }
 
@@ -983,7 +1008,15 @@ function renderNotFound() {
 }
 
 function storyCard(page) {
-  return `<a class="journal-card" href="#/page/${encodeURIComponent(page.slug)}"><p class="eyebrow">${page.type === "post" ? "Jurnal" : "Selecție"} · BeiCuStil</p><h3>${escapeHTML(page.title)}</h3><p>${escapeHTML(stripHTML(page.excerpt || page.content).slice(0, 150))}${stripHTML(page.excerpt || page.content).length > 150 ? "…" : ""}</p></a>`;
+  const excerpt = stripHTML(page.excerpt || page.content).trim();
+  const image = page.content?.match(/<img\b[^>]*\bsrc=["'](https:\/\/beicustil\.ro\/wp-content\/uploads\/[^"']+)["']/i)?.[1] || "";
+  const imageMarkup = image
+    ? `<img src="${escapeHTML(image)}" alt="" loading="lazy" decoding="async" width="200" height="400">`
+    : '<span class="journal-card-fallback" aria-hidden="true">B</span>';
+  return `<a class="journal-card" href="#/page/${encodeURIComponent(page.slug)}">
+    <span class="journal-card-image">${imageMarkup}</span>
+    <span class="journal-card-copy"><span class="eyebrow">${page.type === "post" ? "Jurnal" : "Selecție"} · BeiCuStil</span><h3>${escapeHTML(page.title)}</h3><span class="journal-card-excerpt">${escapeHTML(excerpt.slice(0, 125))}${excerpt.length > 125 ? "…" : ""}</span><span class="journal-card-link">Vezi selecția <i aria-hidden="true">↗</i></span></span>
+  </a>`;
 }
 
 function emptyState(title, text, label, href) {

@@ -12,7 +12,7 @@ The storefront includes responsive search and filters, category and product page
 
 The home page also lets visitors choose one or more favorite categories to tune the featured product selection. Recommendations use those choices plus locally stored product views, favorites, cart contents and price range; visitors can reset the profile from the home page. This personalization stays in that browser and is not sent to a server. Page, product-card and drawer motion is intentionally subtle and respects the device's reduced-motion preference.
 
-The redesigned homepage keeps a familiar, product-first shop flow: a branded hero, category tiles, personalized bottle picks, current offers, a producer feature, and curated top lists. The supplied wine artwork is presented as a dedicated hero image panel, keeping its proportions and the copy readable on desktop and mobile.
+The homepage follows the original store's product-first flow in a refreshed burgundy-and-copper style: a branded hero, shopping benefits, image-led categories, an expanded personalized product selection, promotional campaign banners, live discounted products, illustrated top-product guides, and a producer-logo gallery before the footer. Product cards keep bottle imagery contained and clear, while campaign artwork preserves its original wide proportions.
 
 ## Local product administration
 
