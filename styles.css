@@ -1590,3 +1590,17 @@ body { font-size: 16px; }
   .home-hero-secondary span, .home-campaign-card img, .home-brand-card { transition: none; }
   .home-recommendations .product-grid > .product-card { animation: none; }
 }
+
+.category-art,
+.product-media img,
+.detail-image img,
+.cart-row img,
+.drawer-item img,
+.ranking-media img,
+.inspiration-cover > img,
+.producer-cover img {
+  mix-blend-mode: multiply;
+}
+.category-art { background-color: #f1ece4; }
+.inspiration-cover { background-color: #f2eee7; }
+.local-admin-link[hidden] { display: none; }

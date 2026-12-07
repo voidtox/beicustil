@@ -49,8 +49,10 @@ const app = document.querySelector("#app");
 const toastRegion = document.querySelector("#toast-region");
 const ageOverlay = document.querySelector("#age-overlay");
 const localApiEnabled = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+const localAdminLink = document.querySelector("#local-admin-link");
 let revealObserver = null;
 
+if (localAdminLink) localAdminLink.hidden = !localApiEnabled;
 document.querySelector("#current-year").textContent = String(new Date().getFullYear());
 document.querySelector("#age-confirm").addEventListener("click", confirmAge);
 ageOverlay.addEventListener("keydown", (event) => {

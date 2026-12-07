@@ -229,6 +229,7 @@
   border: 1px solid #eee8df;
   border-radius: 3px;
   background: #f7f3ed;
+  mix-blend-mode: multiply;
   object-fit: contain;
   object-position: center;
 }

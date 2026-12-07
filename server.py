@@ -569,10 +569,14 @@ class StorefrontHandler(SimpleHTTPRequestHandler):
             if not self.authorized(mutation=True):
                 return
             SESSIONS.pop(self.cookie_value(SESSION_COOKIE), None)
+            body = b'{"loggedOut":true}'
             self.send_response(200)
             self.send_header("Set-Cookie", f"{SESSION_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0")
-            self.send_header("Content-Length", "0")
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
             self.end_headers()
+            self.wfile.write(body)
             return
         if path in ("/api/admin/products", "/api/admin/import"):
             if not self.authorized(mutation=True):
