@@ -18,7 +18,7 @@ const DEFAULT_SITE_SETTINGS = {
   heroEyebrow: "O colecție aleasă cu grijă",
   heroTitle: "Bunul gust\nse împarte.",
   heroCopy: "Vinuri de poveste, spirtoase de colecție și mici descoperiri pentru întâlniri de ținut minte.",
-  wine: "#8f2639",
+  wine: "#6b1d2e",
   gold: "#c9a96e",
   freeShippingFromLei: 500,
 };
@@ -29,10 +29,10 @@ const state = {
   categories: [],
   brands: [],
   pages: [],
-  cart: readStorage(STORAGE_KEYS.cart, []),
-  favorites: readStorage(STORAGE_KEYS.favorites, []),
-  orders: readStorage(STORAGE_KEYS.orders, []),
-  discovery: readStorage(STORAGE_KEYS.discovery, { categories: {}, viewed: [], averagePriceMinor: 0 }),
+  cart: normalizeCart(readStorage(STORAGE_KEYS.cart, [])),
+  favorites: normalizeStringList(readStorage(STORAGE_KEYS.favorites, [])),
+  orders: normalizeOrders(readStorage(STORAGE_KEYS.orders, [])),
+  discovery: normalizeDiscovery(readStorage(STORAGE_KEYS.discovery, {})),
   settings: { ...DEFAULT_SITE_SETTINGS },
   producerImages: {},
   productDwellTimer: 0,
@@ -124,6 +124,10 @@ async function loadStorefront() {
     state.categories = data.categories;
     state.brands = data.brands;
     state.pages = data.pages;
+    const productIds = new Set(state.products.map((product) => String(product.id)));
+    const previousCartLength = state.cart.length;
+    state.cart = state.cart.filter((entry) => productIds.has(String(entry.id)));
+    if (state.cart.length !== previousCartLength) saveStorage(STORAGE_KEYS.cart, state.cart);
     if (localApiEnabled) {
       try {
         const settingsResponse = await fetch("/api/store/settings");
@@ -140,7 +144,8 @@ async function loadStorefront() {
     }
     updateCartCount();
     render();
-    if (!localStorage.getItem(STORAGE_KEYS.age)) {
+    if (state.cart.length !== previousCartLength) showToast("Am actualizat coșul: un produs nu mai este în catalog.");
+    if (!hasConfirmedAge()) {
       ageOverlay.hidden = false;
       document.querySelector("#age-confirm").focus();
     }
@@ -158,6 +163,63 @@ function readStorage(key, fallback) {
     console.error(`Unable to read local demo storage (${key}):`, error);
     return fallback;
   }
+}
+
+function normalizeCart(value) {
+  if (!Array.isArray(value)) return [];
+  const quantities = new Map();
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object" || entry.id === undefined || entry.id === null) continue;
+    const id = String(entry.id).trim();
+    const quantity = Number(entry.quantity);
+    if (!id || !Number.isFinite(quantity) || quantity < 1) continue;
+    quantities.set(id, Math.min(99, (quantities.get(id) || 0) + Math.floor(quantity)));
+  }
+  return [...quantities].map(([id, quantity]) => ({ id, quantity }));
+}
+
+function normalizeStringList(value) {
+  return Array.isArray(value) ? [...new Set(value.filter((item) => typeof item === "string" || typeof item === "number").map(String).map((item) => item.trim()).filter(Boolean))] : [];
+}
+
+function normalizeOrders(value) {
+  return Array.isArray(value) ? value.filter((order) => order && typeof order === "object" && !Array.isArray(order)).slice(-100) : [];
+}
+
+function normalizeDiscovery(value) {
+  const source = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  const categories = {};
+  if (source.categories && typeof source.categories === "object" && !Array.isArray(source.categories)) {
+    for (const [key, score] of Object.entries(source.categories)) {
+      const number = Number(score);
+      if (key && Number.isFinite(number) && number > 0) categories[key] = Math.min(20, number);
+    }
+  }
+  const viewed = Array.isArray(source.viewed) ? source.viewed
+    .filter((item) => item && typeof item === "object" && item.id !== undefined && item.id !== null)
+    .map((item) => {
+      const price = Number(item.price);
+      const at = Number(item.at);
+      return {
+        id: String(item.id),
+        price: Number.isFinite(price) ? Math.max(0, price) : 0,
+        at: Number.isFinite(at) ? Math.max(0, at) : 0,
+      };
+    })
+    .slice(0, 20) : [];
+  const average = Number(source.averagePriceMinor);
+  const viewedAverage = viewed.length ? Math.round(viewed.reduce((sum, item) => sum + item.price, 0) / viewed.length) : 0;
+  return {
+    categories,
+    viewed,
+    averagePriceMinor: Number.isFinite(average) && average > 0 ? average : viewedAverage,
+    preferences: normalizeStringList(source.preferences),
+  };
+}
+
+function hasConfirmedAge() {
+  try { return localStorage.getItem(STORAGE_KEYS.age) === "yes"; }
+  catch { return false; }
 }
 
 function saveStorage(key, value) {
@@ -179,6 +241,7 @@ function confirmAge() {
     showToast("Confirmarea vârstei nu a putut fi salvată în browser.");
   }
   ageOverlay.hidden = true;
+  app.focus({ preventScroll: true });
 }
 
 function toggleMobileMenu() {
@@ -504,7 +567,7 @@ function productCard(product) {
   const ratingMarkup = rating > 0 && reviews > 0 ? `<p class="product-rating" aria-label="Evaluare ${escapeHTML(rating)} din 5, ${formatCount(reviews)} recenzii"><span aria-hidden="true">&#9733;</span> ${escapeHTML(rating)} <small>(${formatCount(reviews)})</small></p>` : "";
   const available = Boolean(product.inStock && product.purchasable !== false);
   return `<article class="product-card">
-    <div class="product-media">${badge}<button class="product-favorite${favorite ? " selected" : ""}" type="button" data-action="favorite" data-id="${escapeHTML(product.id)}" aria-label="${favorite ? "Elimin&#259; din favorite" : "Adaug&#259; la favorite"}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 8.6c0 5.2-8.8 11-8.8 11s-8.8-5.8-8.8-11A4.6 4.6 0 0 1 12 6.2a4.6 4.6 0 0 1 8.8 2.4Z"></path></svg></button>
+    <div class="product-media">${badge}<button class="product-favorite${favorite ? " selected" : ""}" type="button" data-action="favorite" data-id="${escapeHTML(product.id)}" aria-pressed="${favorite}" aria-label="${favorite ? "Elimin&#259; din favorite" : "Adaug&#259; la favorite"}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 8.6c0 5.2-8.8 11-8.8 11s-8.8-5.8-8.8-11A4.6 4.6 0 0 1 12 6.2a4.6 4.6 0 0 1 8.8 2.4Z"></path></svg></button>
       <a href="#/product/${encodeURIComponent(product.slug)}" tabindex="-1" aria-hidden="true">${image ? `<img src="${escapeHTML(image)}" alt="" loading="lazy" decoding="async" width="720" height="720">` : '<span class="product-image-placeholder"><svg viewBox="0 0 100 200" aria-hidden="true"><path d="M39 10h22v28c0 12 22 17 22 42v89c0 15-12 25-26 25H43c-14 0-26-10-26-25V80c0-25 22-30 22-42V10Z"/><path d="M28 103h44v42H28z"/></svg><span>Imagine indisponibil&#259;</span></span>'}</a>
     </div>
     <div class="product-info"><p class="product-brand">${escapeHTML(primaryBrand(product))}</p><a class="product-title" href="#/product/${encodeURIComponent(product.slug)}">${escapeHTML(product.name)}</a>${ratingMarkup}<div class="product-price">${product.onSale && product.regularPriceMinor > product.priceMinor ? `<span class="old-price">${formatPrice(product.regularPriceMinor)}</span>` : ""}<span>${formatPrice(product.priceMinor)}</span></div><button class="product-quick-add" type="button" data-action="add" data-id="${escapeHTML(product.id)}" ${available ? "" : "disabled"}>${available ? "Adaug&#259; &#238;n co&#537;" : "Indisponibil"}</button></div>
@@ -515,7 +578,7 @@ function renderShop(query = new URLSearchParams()) {
   const selectedCategory = query.get("category") || "";
   const selectedBrand = query.get("brand") || "";
   const searchQuery = (query.get("q") || "").trim();
-  const pageNumber = Math.max(1, Number(query.get("page") || 1));
+  const pageNumber = safePageNumber(query.get("page"));
   const visibleProducts = filterProducts(state.products, {
     category: selectedCategory,
     brand: selectedBrand,
@@ -622,46 +685,8 @@ function pagination(current, total) {
   return `<nav class="pagination" aria-label="Pagini">${buttons.join("")}</nav>`;
 }
 
-function renderCategory(slug) {
-  const category = state.categories.find((item) => item.slug === decodeURIComponent(slug));
-  if (!category) return renderNotFound();
-  const matching = state.products.filter((product) => product.categories.some((item) => item.id === category.id || item.slug === category.slug));
-  app.innerHTML = `<section class="page-intro"><div class="page-shell"><div class="breadcrumbs"><a href="#/">Acasă</a><span>/</span><a href="#/shop">Magazin</a><span>/</span><span>${escapeHTML(category.name)}</span></div><p class="eyebrow">Explorează după categorie</p><h1 class="display-title">${escapeHTML(category.name)}</h1><p class="section-heading"><span>${escapeHTML(stripHTML(category.description).slice(0, 280))}</span></p></div></section><section class="page-shell category-showcase"><div class="shop-toolbar"><span class="result-count">${formatCount(matching.length)} produse</span><a class="text-link" href="#/shop?category=${encodeURIComponent(category.slug)}">Vezi toate rezultatele <span aria-hidden="true">↗</span></a></div><div class="product-grid">${matching.slice(0, 24).map(productCard).join("") || '<p class="empty-products">Momentan nu sunt produse în această categorie.</p>'}</div>${matching.length > 24 ? `<div class="pagination"><a class="button button-light" href="#/shop?category=${encodeURIComponent(category.slug)}">Vezi toate produsele din categorie</a></div>` : ""}</section>`;
-  attachImageFallbacks();
-}
-
-function renderBrand(slug) {
-  const normalized = decodeURIComponent(slug);
-  const resolvedBrands = resolveBrandRecords(normalized);
-  const brandSlugs = new Set(resolvedBrands.map((item) => item.slug));
-  const matching = state.products.filter((product) => product.brands.some((item) => brandSlugs.has(item.slug) || item.slug === normalized));
-  if (!resolvedBrands.length && !matching.length) return renderNotFound();
-  const brandLabel = resolvedBrands.length === 1 ? resolvedBrands[0].name : normalized.split("-").filter(Boolean).map((part) => part[0]?.toLocaleUpperCase("ro") + part.slice(1)).join(" ");
-  app.innerHTML = `<section class="page-intro"><div class="page-shell"><div class="breadcrumbs"><a href="#/">Acasă</a><span>/</span><a href="#/shop">Magazin</a><span>/</span><span>Producător</span></div><p class="eyebrow">Producător selectat</p><h1 class="display-title">${escapeHTML(brandLabel || matching[0]?.brands[0]?.name || normalized)}</h1></div></section><section class="page-shell category-showcase"><div class="shop-toolbar"><span class="result-count">${formatCount(matching.length)} produse</span></div><div class="product-grid">${matching.slice(0, 24).map(productCard).join("") || '<p class="empty-products">Nu am găsit produse pentru acest producător în exportul local.</p>'}</div>${matching.length > 24 ? `<div class="pagination"><a class="button button-light" href="#/shop?q=${encodeURIComponent(brandLabel)}">Vezi toate produsele producătorului</a></div>` : ""}</section>`;
-  attachImageFallbacks();
-}
-
-function resolveBrandRecords(routeSlug) {
-  const compact = (value) => normalizeText(value).replace(/[^a-z0-9]/g, "");
-  const routeKey = compact(routeSlug);
-  const exact = state.brands.filter((brand) => compact(brand.slug) === routeKey || compact(brand.name) === routeKey);
-  if (exact.length) return exact;
-  const ignored = new Set(["crama", "casa", "domeniul", "domeniile", "familia", "distileria", "tenuta", "wines"]);
-  const tokens = decodeURIComponent(routeSlug).split("-").filter((token) => token.length >= 4 && !ignored.has(token));
-  return state.brands.filter((brand) => tokens.some((token) => compact(brand.slug).includes(token) || compact(brand.name).includes(token)));
-}
-
-function renderTag(slug) {
-  const normalized = decodeURIComponent(slug);
-  const matching = state.products.filter((product) => product.tags?.some((tag) => tag.slug === normalized));
-  if (!matching.length) return renderNotFound();
-  const tagName = matching[0].tags.find((tag) => tag.slug === normalized)?.name || normalized;
-  app.innerHTML = `<section class="page-intro"><div class="page-shell"><div class="breadcrumbs"><a href="#/">Acasă</a><span>/</span><a href="#/shop">Magazin</a><span>/</span><span>${escapeHTML(tagName)}</span></div><p class="eyebrow">Etichetă produse</p><h1 class="display-title">${escapeHTML(tagName)}</h1></div></section><section class="page-shell category-showcase"><div class="shop-toolbar"><span class="result-count">${formatCount(matching.length)} produse</span></div><div class="product-grid">${matching.slice(0, 24).map(productCard).join("")}</div>${matching.length > 24 ? `<div class="pagination"><a class="button button-light" href="#/shop?q=${encodeURIComponent(tagName)}">Caută produse similare</a></div>` : ""}</section>`;
-  attachImageFallbacks();
-}
-
 function renderProduct(slug) {
-  const product = state.products.find((item) => item.slug === decodeURIComponent(slug));
+  const product = state.products.find((item) => item.slug === decodeRoutePart(slug));
   if (!product) return renderNotFound();
   const image = product.images?.[0]?.url || "";
   const related = state.products.filter((item) => item.id !== product.id && product.categories.some((category) => item.categories.some((other) => other.id === category.id))).slice(0, 4);
@@ -677,7 +702,7 @@ function renderProduct(slug) {
       <div class="detail-info"><p class="product-brand">${escapeHTML(primaryBrand(product))}</p><h1>${escapeHTML(product.name)}</h1><div class="detail-rating">${Number(product.rating || 0) > 0 ? `★ ${escapeHTML(product.rating)} · ${formatCount(product.reviewCount)} recenzii` : "Selecție BeiCuStil"}</div>
         <p class="detail-price">${product.onSale && product.regularPriceMinor > product.priceMinor ? `<span class="old-price">${formatPrice(product.regularPriceMinor)}</span>` : ""}${formatPrice(product.priceMinor)}</p>
         <div class="detail-description">${sanitizeHTML(description)}</div>
-        <div class="detail-buy"><input class="quantity-input" id="detail-quantity" type="number" min="1" max="99" value="1" aria-label="Cantitate"><button class="button button-dark" type="button" data-action="add" data-id="${escapeHTML(product.id)}" ${!product.inStock || !product.purchasable ? "disabled" : ""}>${product.inStock && product.purchasable ? "Adaugă în coș" : "Stoc epuizat"}</button><button class="button button-light" type="button" data-action="favorite" data-id="${escapeHTML(product.id)}" aria-label="Adaugă la favorite">${state.favorites.includes(String(product.id)) ? "♥" : "♡"}</button></div>
+        <div class="detail-buy"><input class="quantity-input" id="detail-quantity" type="number" min="1" max="99" value="1" aria-label="Cantitate"><button class="button button-dark" type="button" data-action="add" data-id="${escapeHTML(product.id)}" ${!product.inStock || product.purchasable === false ? "disabled" : ""}>${product.inStock && product.purchasable !== false ? "Adaugă în coș" : "Stoc epuizat"}</button><button class="button button-light" type="button" data-action="favorite" data-id="${escapeHTML(product.id)}" aria-pressed="${state.favorites.includes(String(product.id))}" aria-label="${state.favorites.includes(String(product.id)) ? "Elimină din favorite" : "Adaugă la favorite"}">${state.favorites.includes(String(product.id)) ? "♥" : "♡"}</button></div>
         <div class="detail-meta"><span><strong>Disponibilitate:</strong> ${product.inStock ? "În stoc" : "Momentan indisponibil"}</span>${product.sku ? `<span><strong>Cod produs:</strong> ${escapeHTML(product.sku)}</span>` : ""}${product.weight ? `<span><strong>Greutate:</strong> ${escapeHTML(product.weight)}</span>` : ""}<span><strong>Producător:</strong> ${escapeHTML(primaryBrand(product))}</span></div>
         ${productFactsMarkup}<a class="detail-pairing-link" href="#/discover">Găsește o asociere potrivită pentru această sticlă <span aria-hidden="true">↗</span></a>
         <div class="detail-policies"><span>Ambalare cu grijă</span><span>Livrare prin curier</span><a href="#/page/politica-de-retur">Retur extins: 60 zile pentru produse sigilate</a><span>18+ · Consum responsabil</span></div>
@@ -782,19 +807,21 @@ function renderCart() {
   const total = subtotal + shipping;
   app.innerHTML = `<section class="page-intro"><div class="page-shell"><div class="breadcrumbs"><a href="#/">Acasă</a><span>/</span><span>Coș</span></div><p class="eyebrow">Selecția ta</p><h1 class="display-title">Coșul de cumpărături.</h1></div></section>
     <section class="page-shell cart-layout"><div>${items.length ? `<div class="cart-list">${items.map((entry) => cartRow(entry)).join("")}</div>` : emptyState("Coșul tău este încă gol.", "Răsfoiește selecția și adaugă produsele care ți-au atras atenția.", "Descoperă produsele", "/shop")}</div>
-      ${items.length ? `<aside class="order-summary"><h2>Sumar comandă</h2><div class="summary-line"><span>Subtotal (${items.reduce((sum, entry) => sum + entry.quantity, 0)} produse)</span><span>${formatPrice(subtotal)}</span></div><div class="summary-line"><span>Livrare</span><span>${shipping === 0 ? "Gratuită" : formatPrice(shipping)}</span></div><p class="shipping-hint">${shipping > 0 ? `Livrare gratuit\u0103 de la ${formatPrice(Number(state.settings.freeShippingFromLei ?? 500) * 100)}.` : "Ai livrare gratuit\u0103 pentru aceast\u0103 comand\u0103."}</p><div class="summary-line total"><span>Total estimat</span><span>${formatPrice(total)}</span></div><a class="button button-dark" href="#/checkout">Continuă către datele de livrare</a><a class="text-link" href="#/shop" style="margin-top:12px">Continuă cumpărăturile <span aria-hidden="true">↗</span></a><p class="page-alert">Versiune locală: plata și comanda nu sunt trimise către un backend.</p></aside>` : ""}</section>`;
+      ${items.length ? `<aside class="order-summary"><p class="eyebrow">Aproape de povestea ta</p><h2>Sumar comandă</h2>${shippingProgressMarkup(subtotal)}<div class="summary-line"><span>Subtotal (${items.reduce((sum, entry) => sum + entry.quantity, 0)} produse)</span><span>${formatPrice(subtotal)}</span></div><div class="summary-line"><span>Livrare</span><span>${shipping === 0 ? "Gratuită" : formatPrice(shipping)}</span></div><div class="summary-line total"><span>Total estimat</span><span>${formatPrice(total)}</span></div>${cartHasUnavailableItems() ? '<p class="cart-unavailable-note" role="alert">Elimină produsele indisponibile înainte de a continua.</p>' : '<a class="button button-dark" href="#/checkout">Continuă către datele de livrare <span aria-hidden="true">→</span></a>'}<a class="text-link" href="#/shop" style="margin-top:12px">Continuă cumpărăturile <span aria-hidden="true">↗</span></a><p class="page-alert">Versiune locală: plata și comanda nu sunt trimise către un backend.</p></aside>` : ""}</section>`;
   updateCartCount();
   attachImageFallbacks();
 }
 
 function cartRow(entry) {
   const product = entry.product;
-  return `<article class="cart-row"><img src="${escapeHTML(product.images?.[0]?.thumbnail || product.images?.[0]?.url || "assets/brand/favicon.svg")}" alt="${escapeHTML(product.name)}" loading="lazy" decoding="async" width="96" height="96"><div><p class="product-brand">${escapeHTML(primaryBrand(product))}</p><h3><a href="#/product/${encodeURIComponent(product.slug)}">${escapeHTML(product.name)}</a></h3></div><label class="sr-only" for="quantity-${escapeHTML(product.id)}">Cantitate</label><input id="quantity-${escapeHTML(product.id)}" type="number" min="1" max="99" value="${entry.quantity}" data-action="quantity" data-id="${escapeHTML(product.id)}"><span class="cart-line-price">${formatPrice(Number(product.priceMinor || 0) * entry.quantity)}</span><button class="remove-item" type="button" data-action="remove" data-id="${escapeHTML(product.id)}" aria-label="Elimină ${escapeHTML(product.name)}">×</button></article>`;
+  const available = product.inStock && product.purchasable !== false;
+  return `<article class="cart-row${available ? "" : " is-unavailable"}"><img src="${escapeHTML(product.images?.[0]?.thumbnail || product.images?.[0]?.url || "assets/brand/favicon.svg")}" alt="${escapeHTML(product.name)}" loading="lazy" decoding="async" width="96" height="96"><div><p class="product-brand">${escapeHTML(primaryBrand(product))}</p><h3><a href="#/product/${encodeURIComponent(product.slug)}">${escapeHTML(product.name)}</a></h3>${available ? "" : '<p class="cart-unavailable-note">Momentan indisponibil</p>'}</div><label class="sr-only" for="quantity-${escapeHTML(product.id)}">Cantitate</label><input id="quantity-${escapeHTML(product.id)}" type="number" min="1" max="99" value="${entry.quantity}" data-action="quantity" data-id="${escapeHTML(product.id)}" ${available ? "" : "disabled"}><span class="cart-line-price">${formatPrice(Number(product.priceMinor || 0) * entry.quantity)}</span><button class="remove-item" type="button" data-action="remove" data-id="${escapeHTML(product.id)}" aria-label="Elimină ${escapeHTML(product.name)}">×</button></article>`;
 }
 
 function renderCheckout() {
-  if (!state.cart.length) {
+  if (!state.cart.length || cartHasUnavailableItems()) {
     navigate("/cart");
+    if (state.cart.length) showToast("Actualizează coșul înainte să continui către checkout.");
     return;
   }
   const subtotal = cartTotal();
@@ -819,7 +846,7 @@ function renderCheckout() {
       <label class="age-checkbox"><input type="checkbox" name="terms" required><span>Am citit și accept <a href="#/page/termeni-si-conditii" target="_blank" rel="noopener">Termenii și condițiile</a> și <a href="#/page/politica-de-retur" target="_blank" rel="noopener">Politica de retur</a>.</span></label>
       <button class="button button-dark" type="submit">Simulează comanda · ${formatPrice(total)}</button>
       <p class="demo-note form-field full">Versiune locală: nu introduce date reale. Informațiile nu sunt transmise, iar nicio plată nu este procesată.</p>
-    </form><aside class="order-summary"><h2>Rezumatul comenzii</h2>${state.cart.map((entry) => { const product = state.products.find((item) => item.id === String(entry.id)); return product ? `<div class="summary-line summary-product"><span>${escapeHTML(product.name)} × ${entry.quantity}</span><span>${formatPrice(Number(product.priceMinor || 0) * entry.quantity)}</span></div>` : ""; }).join("")}<div class="summary-line"><span>Subtotal</span><span>${formatPrice(subtotal)}</span></div><div class="summary-line"><span>Livrare</span><span>${shipping === 0 ? "Gratuită" : formatPrice(shipping)}</span></div><div class="summary-line total"><span>Total estimat</span><span>${formatPrice(total)}</span></div><p class="shipping-hint">${shipping > 0 ? `Livrare gratuită pentru comenzile de peste ${formatPrice(Number(state.settings.freeShippingFromLei ?? 500) * 100)}.` : "Livrare gratuită inclusă."}</p><a class="policy-shortcut" target="_blank" rel="noopener" href="#/page/plata-livrare">Vezi plata și livrarea</a><a class="policy-shortcut" target="_blank" rel="noopener" href="#/page/politica-de-retur">Vezi condițiile de retur</a></aside></section>`;
+    </form><aside class="order-summary"><h2>Rezumatul comenzii</h2>${shippingProgressMarkup(subtotal)}${state.cart.map((entry) => { const product = state.products.find((item) => item.id === String(entry.id)); return product ? `<div class="summary-line summary-product"><span>${escapeHTML(product.name)} × ${entry.quantity}</span><span>${formatPrice(Number(product.priceMinor || 0) * entry.quantity)}</span></div>` : ""; }).join("")}<div class="summary-line"><span>Subtotal</span><span>${formatPrice(subtotal)}</span></div><div class="summary-line"><span>Livrare</span><span>${shipping === 0 ? "Gratuită" : formatPrice(shipping)}</span></div><div class="summary-line total"><span>Total estimat</span><span>${formatPrice(total)}</span></div><a class="policy-shortcut" target="_blank" rel="noopener" href="#/page/plata-livrare">Vezi plata și livrarea</a><a class="policy-shortcut" target="_blank" rel="noopener" href="#/page/politica-de-retur">Vezi condițiile de retur</a></aside></section>`;
 }
 
 function renderFavorites() {
@@ -829,7 +856,7 @@ function renderFavorites() {
 }
 
 function renderContentPage(slug) {
-  const key = decodeURIComponent(slug);
+  const key = decodeRoutePart(slug);
   if (key === "contact") return renderContactPage();
   const record = state.pages.find((item) => item.slug === key);
   if (!record) return renderNotFound();
@@ -994,11 +1021,12 @@ function renderContactPage() {
 
 function attachCurrentPolicyLink(slug) {
   const legalPages = ["plata-livrare", "politica-de-retur", "termeni-si-conditii", "politica-de-confidentialitate", "politica-de-cookie"];
-  const notice = legalPages.includes(decodeURIComponent(slug)) ? document.querySelector(".content-page .page-alert") : null;
+  const decodedSlug = decodeRoutePart(slug);
+  const notice = legalPages.includes(decodedSlug) ? document.querySelector(".content-page .page-alert") : null;
   if (!notice) return;
   const link = document.createElement("a");
   link.className = "source-policy-link";
-  link.href = `https://beicustil.ro/${encodeURIComponent(decodeURIComponent(slug))}/`;
+  link.href = `https://beicustil.ro/${encodeURIComponent(decodedSlug)}/`;
   link.target = "_blank";
   link.rel = "noopener noreferrer";
   link.textContent = "Deschide pagina actuală pe beicustil.ro ↗";
@@ -1037,6 +1065,7 @@ function handleClick(event) {
     state.discovery = profile;
     saveStorage(STORAGE_KEYS.discovery, profile);
     renderHome();
+    [...app.querySelectorAll('[data-action="home-taste"]')].find((item) => item.dataset.slug === slug)?.focus({ preventScroll: true });
     observePageReveals();
     showToast("Gata — sugestiile tale sunt actualizate.");
     return;
@@ -1045,6 +1074,7 @@ function handleClick(event) {
     state.discovery = { categories: {}, viewed: [], averagePriceMinor: 0, preferences: [] };
     saveStorage(STORAGE_KEYS.discovery, state.discovery);
     renderHome();
+    app.querySelector('[data-action="home-taste"]')?.focus({ preventScroll: true });
     observePageReveals();
     showToast("Am resetat sugestiile. Poți alege din nou oricând.");
     return;
@@ -1159,7 +1189,7 @@ function addToCart(id, quantity) {
     showToast("Produsul nu a fost găsit în catalogul local.");
     return;
   }
-  if (!product.inStock || !product.purchasable) {
+  if (!product.inStock || product.purchasable === false) {
     showToast("Acest produs nu este disponibil momentan.");
     return;
   }
@@ -1189,11 +1219,19 @@ function toggleFavorite(id) {
   if (path === "/favorites") renderFavorites();
   else if (path.startsWith("/product/")) renderProduct(path.slice("/product/".length));
   else render();
+  const favoriteControl = [...app.querySelectorAll('[data-action="favorite"]')].find((item) => item.dataset.id === normalizedId);
+  if (favoriteControl) favoriteControl.focus({ preventScroll: true });
+  else app.focus({ preventScroll: true });
   showToast(state.favorites.includes(normalizedId) ? "Produs salvat la favorite." : "Produs eliminat din favorite.");
 }
 
 function submitCheckout(event) {
   event.preventDefault();
+  if (!state.cart.length || cartHasUnavailableItems()) {
+    navigate("/cart");
+    showToast("Actualizează coșul înainte să continui către checkout.");
+    return;
+  }
   const form = event.target;
   if (!form.reportValidity()) return;
   const order = {
@@ -1317,8 +1355,11 @@ function renderCartDrawer() {
     return;
   }
   const subtotal = entries.reduce((sum, entry) => sum + Number(entry.product.priceMinor || 0) * entry.quantity, 0);
-  const shipping = deliveryCostMinor(subtotal);
-  content.innerHTML = `<div class="drawer-items">${entries.map(({ id, quantity, product }) => `<article class="drawer-item"><img src="${escapeHTML(product.images?.[0]?.thumbnail || product.images?.[0]?.url || "assets/brand/favicon.svg")}" alt="" loading="lazy" decoding="async"><div class="drawer-item-main"><p class="product-brand">${escapeHTML(primaryBrand(product))}</p><h3>${escapeHTML(product.name)}</h3><strong>${formatPrice(Number(product.priceMinor || 0) * quantity)}</strong><div class="drawer-quantity" aria-label="Cantitate"><button type="button" data-action="drawer-quantity" data-id="${escapeHTML(id)}" data-quantity="${quantity}" data-delta="-1" aria-label="Scade cantitatea">−</button><span>${quantity}</span><button type="button" data-action="drawer-quantity" data-id="${escapeHTML(id)}" data-quantity="${quantity}" data-delta="1" aria-label="Mărește cantitatea">+</button><button type="button" class="drawer-remove" data-action="remove" data-id="${escapeHTML(id)}">Elimină</button></div></div></article>`).join("")}</div><div class="drawer-summary"><p class="drawer-shipping">${shipping === 0 ? "Livrare gratuită pentru această selecție." : `Livrare estimată ${formatPrice(shipping)} · Gratuită de la ${formatPrice(Number(state.settings.freeShippingFromLei ?? 500) * 100)}.`}</p><div class="summary-line"><span>Subtotal</span><strong>${formatPrice(subtotal)}</strong></div><a class="button button-dark" href="#/cart">Vezi coșul și continuă</a><a class="drawer-continue" href="#/shop">Continuă să explorezi</a><small>Checkout-ul acestui demo nu procesează plăți și nu trimite comenzi.</small></div>`;
+  const unavailable = cartHasUnavailableItems();
+  content.innerHTML = `<div class="drawer-items">${entries.map(({ id, quantity, product }) => {
+    const available = product.inStock && product.purchasable !== false;
+    return `<article class="drawer-item${available ? "" : " is-unavailable"}"><img src="${escapeHTML(product.images?.[0]?.thumbnail || product.images?.[0]?.url || "assets/brand/favicon.svg")}" alt="" loading="lazy" decoding="async"><div class="drawer-item-main"><p class="product-brand">${escapeHTML(primaryBrand(product))}</p><h3>${escapeHTML(product.name)}</h3>${available ? "" : '<p class="cart-unavailable-note">Momentan indisponibil</p>'}<strong>${formatPrice(Number(product.priceMinor || 0) * quantity)}</strong><div class="drawer-quantity" aria-label="Cantitate">${available ? `<button type="button" data-action="drawer-quantity" data-id="${escapeHTML(id)}" data-quantity="${quantity}" data-delta="-1" aria-label="Scade cantitatea">−</button><span>${quantity}</span><button type="button" data-action="drawer-quantity" data-id="${escapeHTML(id)}" data-quantity="${quantity}" data-delta="1" aria-label="Mărește cantitatea">+</button>` : ""}<button type="button" class="drawer-remove" data-action="remove" data-id="${escapeHTML(id)}">Elimină</button></div></div></article>`;
+  }).join("")}</div><div class="drawer-summary">${shippingProgressMarkup(subtotal)}<div class="summary-line"><span>Subtotal</span><strong>${formatPrice(subtotal)}</strong></div>${unavailable ? '<p class="cart-unavailable-note" role="alert">Elimină produsele indisponibile pentru a continua.</p>' : ""}<a class="button button-dark" href="#/cart">${unavailable ? "Verifică produsele din coș" : "Vezi coșul și continuă"} <span aria-hidden="true">→</span></a><a class="drawer-continue" href="#/shop">Continuă să explorezi</a><small>Checkout-ul acestui demo nu procesează plăți și nu trimite comenzi.</small></div>`;
 }
 
 function handleOverlayKeys(event) {
@@ -1404,13 +1445,38 @@ function deliveryCostMinor(subtotalMinor) {
   return subtotalMinor >= thresholdMinor ? 0 : 1900;
 }
 
+function shippingProgressMarkup(subtotalMinor) {
+  const thresholdMinor = Math.max(0, Number(state.settings.freeShippingFromLei ?? 500) * 100);
+  const progress = thresholdMinor ? Math.min(100, Math.round(subtotalMinor / thresholdMinor * 100)) : 100;
+  const remaining = Math.max(0, thresholdMinor - subtotalMinor);
+  const message = remaining ? `Mai adaugă ${formatPrice(remaining)} pentru livrare gratuită.` : "Ai deblocat livrarea gratuită.";
+  return `<div class="shipping-progress${remaining ? "" : " is-complete"}" role="status"><div class="shipping-progress-copy"><span>${message}</span><strong>${progress}%</strong></div><div class="shipping-progress-track" role="progressbar" aria-label="Progres până la livrarea gratuită" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}" aria-valuetext="${escapeHTML(message)}"><span style="width:${progress}%"></span></div></div>`;
+}
+
+function cartHasUnavailableItems() {
+  return state.cart.some((entry) => {
+    const product = state.products.find((item) => String(item.id) === String(entry.id));
+    return !product || !product.inStock || product.purchasable === false;
+  });
+}
+
 function clampQuantity(value) {
   const number = Math.floor(Number(value));
   return Math.min(99, Math.max(1, Number.isFinite(number) ? number : 1));
 }
 
+function safePageNumber(value) {
+  const page = Number(value);
+  return Number.isSafeInteger(page) && page > 0 ? page : 1;
+}
+
 function normalizeText(value) {
   return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("ro");
+}
+
+function decodeRoutePart(value) {
+  try { return decodeURIComponent(value); }
+  catch { return String(value || ""); }
 }
 
 function stripHTML(value) {
@@ -1475,22 +1541,34 @@ function showToast(message) {
 }
 
 function renderCategory(slug, query = new URLSearchParams()) {
-  const category = state.categories.find((item) => item.slug === decodeURIComponent(slug));
+  const category = state.categories.find((item) => item.slug === decodeRoutePart(slug));
   if (!category) return renderNotFound();
   const products = state.products.filter((product) => product.categories.some((item) => item.id === category.id || item.slug === category.slug));
   renderCataloguePage(category.name, "Explorează după categorie", stripHTML(category.description).slice(0, 280), products, query, "Momentan nu sunt produse în această categorie.", ["vinuri", "spirits"].includes(category.slug));
 }
 
 function renderBrand(slug, query = new URLSearchParams()) {
-  const normalized = decodeURIComponent(slug);
-  const brand = state.brands.find((item) => item.slug === normalized);
-  const products = state.products.filter((product) => product.brands?.some((item) => item.slug === normalized));
-  if (!brand && !products.length) return renderNotFound();
-  renderCataloguePage(brand?.name || products[0]?.brands?.[0]?.name || normalized, "Producător selectat", "", products, query, "Nu am găsit produse pentru acest producător în exportul local.");
+  const normalized = decodeRoutePart(slug);
+  const resolvedBrands = resolveBrandRecords(normalized);
+  const brandSlugs = new Set(resolvedBrands.map((item) => item.slug));
+  const products = state.products.filter((product) => product.brands?.some((item) => brandSlugs.has(item.slug) || item.slug === normalized));
+  if (!resolvedBrands.length && !products.length) return renderNotFound();
+  const title = resolvedBrands.length === 1 ? resolvedBrands[0].name : products[0]?.brands?.[0]?.name || normalized;
+  renderCataloguePage(title, "Producător selectat", "", products, query, "Nu am găsit produse pentru acest producător în exportul local.");
+}
+
+function resolveBrandRecords(routeSlug) {
+  const compact = (value) => normalizeText(value).replace(/[^a-z0-9]/g, "");
+  const routeKey = compact(routeSlug);
+  const exact = state.brands.filter((brand) => compact(brand.slug) === routeKey || compact(brand.name) === routeKey);
+  if (exact.length) return exact;
+  const ignored = new Set(["crama", "casa", "domeniul", "domeniile", "familia", "distileria", "tenuta", "wines"]);
+  const tokens = routeSlug.split("-").filter((token) => token.length >= 4 && !ignored.has(token));
+  return state.brands.filter((brand) => tokens.some((token) => compact(brand.slug).includes(token) || compact(brand.name).includes(token)));
 }
 
 function renderTag(slug, query = new URLSearchParams()) {
-  const normalized = decodeURIComponent(slug);
+  const normalized = decodeRoutePart(slug);
   const products = state.products.filter((product) => product.tags?.some((tag) => tag.slug === normalized));
   if (!products.length) return renderNotFound();
   const title = products[0].tags.find((tag) => tag.slug === normalized)?.name || normalized;
@@ -1501,7 +1579,7 @@ function renderCataloguePage(title, eyebrow, description, allProducts, query, em
   const searchTerm = showSearch ? query.get("q") || "" : "";
   const visibleProducts = showSearch && searchTerm ? filterProducts(allProducts, { query: searchTerm, sort: "popular" }) : allProducts;
   const totalPages = Math.max(1, Math.ceil(visibleProducts.length / PAGE_SIZE));
-  const currentPage = Math.min(totalPages, Math.max(1, Number(query.get("page") || 1)));
+  const currentPage = Math.min(totalPages, safePageNumber(query.get("page")));
   const products = visibleProducts.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   app.innerHTML =
     '<section class="page-intro"><div class="page-shell"><div class="breadcrumbs"><a href="#/">Acasă</a><span>/</span><a href="#/shop">Magazin</a><span>/</span><span>' + escapeHTML(title) + '</span></div>' +
