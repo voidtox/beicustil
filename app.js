@@ -311,7 +311,9 @@ function observePageReveals() {
 }
 
 function renderHome() {
-  const popular = selectFeaturedProducts();
+  const popular = selectFeaturedProducts().slice(0, 4);
+  const featuredIds = new Set(popular.map((product) => String(product.id)));
+  const saleProducts = rankProducts(state.products.filter((product) => product.onSale && product.inStock && product.purchasable !== false && !featuredIds.has(String(product.id)))).slice(0, 3);
   const categories = featuredCategories();
   const categoryHighlights = selectCategoryHighlights(categories);
   const featureProduct = state.products.find((product) => product.slug === "beciul-domnesc-grand-reserve-cabernet-sauvignon");
@@ -327,29 +329,36 @@ function renderHome() {
     : "Explorează vinuri, spumante și distilate alese pentru mesele care se lungesc.";
   const stories = state.pages.filter((page) => page.type === "page" && page.slug.startsWith("top-")).slice(0, 3);
   const brandNames = state.brands.slice(0, 12).map((brand) => `<span>${escapeHTML(brand.name)}</span>`).join("");
+  const heroTitle = escapeHTML(state.settings.heroTitle).split(String.fromCharCode(10)).map((line, index) => `<span${index === 1 ? ' class="home-hero-title-accent"' : ""}>${line}</span>`).join("<br>");
   app.innerHTML = `
-    <section class="hero">
-      <div class="hero-content">
-        <p class="eyebrow">${escapeHTML(state.settings.heroEyebrow)}</p>
-        <h1>${escapeHTML(state.settings.heroTitle).split(String.fromCharCode(10)).map(escapeHTML).join("<br>")}</h1>
-        <p class="hero-copy">${escapeHTML(state.settings.heroCopy)}</p>
-        <div class="hero-buttons"><a class="button button-dark" href="#/shop">Descoper\u0103 colec\u021bia <span aria-hidden="true">\u2197</span></a><a class="button button-outline" href="#/discover">G\u0103se\u0219te vinul potrivit</a></div>
+    <section class="home-hero">
+      <div class="home-hero-inner">
+        <div class="home-hero-copy">
+          <p class="home-hero-kicker"><span>${escapeHTML(state.settings.heroEyebrow)}</span><i aria-hidden="true"></i><span>BEICUSTIL · DIN 2016</span></p>
+          <h1>${heroTitle}</h1>
+          <p class="home-hero-description">${escapeHTML(state.settings.heroCopy)}</p>
+          <div class="home-hero-actions"><a class="button button-dark" href="#/shop">Descoperă magazinul <span aria-hidden="true">↗</span></a><a class="home-hero-secondary" href="#/category/vinuri">Vezi vinurile <span aria-hidden="true">→</span></a></div>
+          <div class="home-hero-signature"><span class="home-hero-seal" aria-hidden="true">B</span><span>Etichete alese cu grijă<br><strong>Povești de împărțit</strong></span></div>
+        </div>
+        <figure class="home-hero-art">
+          <img src="assets/illustrations/hero-wine-flow.jpeg?v=2026-12-home-redesign-1" alt="Vinul și culoarea rubinie care inspiră selecția BeiCuStil" width="768" height="1024" fetchpriority="high">
+          <figcaption><span>SELECȚIA BEICUSTIL</span><strong>Un gust bun<br>adună oamenii.</strong></figcaption>
+        </figure>
       </div>
-      <span class="hero-vertical">Alese cu stil \xb7 din 2016</span>
     </section>
     <section class="trust-strip" aria-label="Avantaje">
-      <div class="trust-item"><span class="trust-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.8 14.2 9.8 21.2 12 14.2 14.2 12 21.2 9.8 14.2 2.8 12 9.8 9.8 12 2.8Z"/></svg></span><div><strong>Livrare rapid\u0103</strong><span>Cu grij\u0103 p\xe2n\u0103 la tine</span></div></div>
-      <div class="trust-item"><span class="trust-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3.5 8 8.5-4.5L20.5 8 12 12.5 3.5 8Z"/><path d="M3.5 8v8L12 20.5l8.5-4.5V8M12 12.5v8"/></svg></span><div><strong>Ambalaj \xeen siguran\u021b\u0103</strong><span>Fiecare sticl\u0103 protejat\u0103</span></div></div>
-      <div class="trust-item"><span class="trust-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 9 9-9 9-9-9 9-9Z"/><path d="m8.5 12 2.3 2.3 4.8-5"/></svg></span><div><strong>Selec\u021bie autentic\u0103</strong><span>Produse atent alese</span></div></div>
-      <div class="trust-item"><span class="trust-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 1-2.2-5.5L20 8"/><path d="M20 3v5h-5"/></svg></span><div><strong>Retur extins</strong><span>Informa\u021bii \xeen pagina de retur</span></div></div>
+      <div class="trust-item"><span class="trust-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.8 14.2 9.8 21.2 12 14.2 14.2 12 21.2 9.8 14.2 2.8 12 9.8 9.8 12 2.8Z"/></svg></span><div><strong>Livrare rapidă</strong><span>Cu grijă până la tine</span></div></div>
+      <div class="trust-item"><span class="trust-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3.5 8 8.5-4.5L20.5 8 12 12.5 3.5 8Z"/><path d="M3.5 8v8L12 20.5l8.5-4.5V8M12 12.5v8"/></svg></span><div><strong>Ambalaj în siguranță</strong><span>Fiecare sticlă protejată</span></div></div>
+      <div class="trust-item"><span class="trust-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 9 9-9 9-9-9 9-9Z"/><path d="m8.5 12 2.3 2.3 4.8-5"/></svg></span><div><strong>Selecție autentică</strong><span>Produse atent alese</span></div></div>
+      <div class="trust-item"><span class="trust-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 1-2.2-5.5L20 8"/><path d="M20 3v5h-5"/></svg></span><div><strong>Retur extins</strong><span>Informații în pagina de retur</span></div></div>
     </section>
-    <section class="section page-shell">
-      <div class="section-heading"><div><p class="eyebrow">Ce \u021bi-ar pl\u0103cea?</p><h2>Exploreaz\u0103 dup\u0103 gust.</h2><p>Intr\u0103 \xeen lumea vinurilor, a bulelor de s\u0103rb\u0103toare \u0219i a distilatelor cu caracter.</p></div><a class="text-link" href="#/shop">Toate produsele <span aria-hidden="true">\u2197</span></a></div>
+    <section class="section page-shell home-categories">
+      <div class="section-heading"><div><p class="eyebrow">Categorii produse</p><h2>Explorează selecția.</h2><p>De la vinurile pentru o cină lungă la distilate și daruri cu personalitate.</p></div><a class="text-link" href="#/shop">Vezi toate produsele <span aria-hidden="true">↗</span></a></div>
       <div class="category-grid">${categories.map((category, index) => categoryCard(category, categoryHighlights[index])).join("")}</div>
     </section>
     <section class="section section-soft home-recommendations">
       <div class="page-shell">
-        <div class="section-heading"><div><p class="eyebrow">${personalized ? "O selec\u021bie pe gustul t\u0103u" : "Sticle alese cu grij\u0103"}</p><h2>${recommendationTitle}</h2><p>${recommendationCopy}</p></div><a class="text-link" href="#/shop">Vezi magazinul <span aria-hidden="true">\u2197</span></a></div>
+        <div class="section-heading"><div><p class="eyebrow">${personalized ? "O selecție pe gustul tău" : "Alese cu grijă"}</p><h2>${recommendationTitle}</h2><p>${recommendationCopy}</p></div><a class="text-link" href="#/shop">Răsfoiește magazinul <span aria-hidden="true">↗</span></a></div>
         <div class="home-personalizer">
           <div class="home-personalizer-copy"><strong>Ce ți-ar plăcea astăzi?</strong><span>Alege una sau mai multe categorii și potrivim selecția.</span></div>
           <div class="taste-chip-list" role="group" aria-label="Personalizează recomandările">
@@ -361,15 +370,24 @@ function renderHome() {
         <div class="product-grid">${popular.map(productCard).join("")}</div>
       </div>
     </section>
-    <section class="feature-band">
-      <div class="feature-band-visual"><img src="${escapeHTML(featureImage)}" alt="${escapeHTML(featureImageAlt)}" loading="lazy" decoding="async" width="1000" height="1000"></div>
-      <div class="feature-band-content"><p class="eyebrow">Pove\u0219ti din vii \u0219i distilerii</p><h2>Descoper\u0103 locul<br>din spatele etichetei.</h2><p>Oameni, terroir \u0219i tradi\u021bii care dau fiec\u0103rei sticle un rost aparte. G\u0103se\u0219te produc\u0103torii \u0219i exploreaz\u0103 selec\u021bia lor.</p><a class="button button-outline" href="#/page/crame">Cunoa\u0219te produc\u0103torii <span aria-hidden="true">\u2197</span></a></div>
+    ${saleProducts.length ? `<section class="section home-offers">
+      <div class="page-shell home-offers-layout">
+        <div class="home-offers-intro"><p class="eyebrow">Oferte alese</p><h2>Un răsfăț<br>la un preț bun.</h2><p>Descoperă etichete speciale din selecția BeiCuStil, la prețuri de neratat.</p><a class="button button-dark" href="#/shop?sale=1">Vezi toate ofertele <span aria-hidden="true">↗</span></a><span class="home-offers-note">Selecție actualizată din catalog</span></div>
+        <div class="home-offers-products product-grid">${saleProducts.map(productCard).join("")}</div>
+      </div>
+    </section>` : ""}
+    <section class="home-producer">
+      <div class="home-producer-inner">
+        <figure class="home-producer-visual"><img src="${escapeHTML(featureImage)}" alt="${escapeHTML(featureImageAlt)}" loading="lazy" decoding="async" width="1000" height="1000"><figcaption>O STICLĂ · O POVESTE</figcaption></figure>
+        <div class="home-producer-content"><p class="eyebrow">Din crame și distilerii</p><h2>Descoperă locul<br>din spatele etichetei.</h2><p>Oameni, terroir și tradiții care dau fiecărei sticle un rost aparte. Găsește producătorii și explorează selecția lor.</p><a class="button button-dark" href="#/page/crame">Cunoaște producătorii <span aria-hidden="true">↗</span></a></div>
+        <span class="home-producer-mark" aria-hidden="true">B·S</span>
+      </div>
     </section>
-    <section class="section page-shell">
-      <div class="section-heading"><div><p class="eyebrow">Ghiduri \u0219i selec\u021bii</p><h2>Un strop de inspira\u021bie.</h2></div><a class="text-link" href="#/page/topuri">R\u0103sfoie\u0219te topurile <span aria-hidden="true">\u2197</span></a></div>
-      <div class="journal-grid">${(stories.length ? stories : state.pages.filter((page) => page.type === "post")).map(storyCard).join("") || '<a class="journal-card" href="#/page/topuri"><p class="eyebrow">Ghid de selec\u021bie</p><h3>Descoper\u0103 topurile BeiCuStil</h3><p>Recomand\u0103ri pentru urm\u0103toarea ta ocazie.</p></a>'}</div>
+    <section class="section page-shell home-journal">
+      <div class="section-heading"><div><p class="eyebrow">Top produse · ghiduri · idei</p><h2>Inspirație pentru următorul toast.</h2><p>Selecții și recomandări care te ajută să găsești sticla potrivită.</p></div><a class="text-link" href="#/page/topuri">Răsfoiește toate topurile <span aria-hidden="true">↗</span></a></div>
+      <div class="journal-grid">${(stories.length ? stories : state.pages.filter((page) => page.type === "post")).map(storyCard).join("") || '<a class="journal-card" href="#/page/topuri"><p class="eyebrow">Ghid de selecție</p><h3>Descoperă topurile BeiCuStil</h3><p>Recomandări pentru următoarea ta ocazie.</p></a>'}</div>
     </section>
-    <div class="brand-ribbon" aria-label="Produc\u0103tori selecta\u021bi">${brandNames}</div>`;
+    <section class="home-brands" aria-label="Producători selectați"><div class="home-brands-heading"><p class="eyebrow">Din România și din lume</p><h2>Producători pe care îi îndrăgim.</h2></div><div class="brand-ribbon">${brandNames}</div></section>`;
   attachImageFallbacks();
 }
 
