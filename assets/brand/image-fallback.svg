@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640">
+  <rect width="640" height="640" fill="#f2eee6"/>
+  <g fill="none" stroke="#9c8b79" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M254 84h132v88c0 48 96 69 96 169v144c0 54-43 98-98 98h-128c-55 0-98-44-98-98V341c0-100 96-121 96-169V84Z"/>
+    <path d="M158 410h324v72c0 60-47 108-106 108H264c-59 0-106-48-106-108v-72Z" fill="#ddd1bf"/>
+  </g>
+  <path d="M198 447c77 25 164 25 244 0" fill="none" stroke="#bba88f" stroke-width="8" opacity=".7"/>
+  <text x="320" y="620" text-anchor="middle" fill="#7a6d60" font-family="Georgia,serif" font-size="22">Imagine indisponibil&#259;</text>
+</svg>

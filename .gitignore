@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+data/store-admin.sqlite3
+data/store-admin.sqlite3-shm
+data/store-admin.sqlite3-wal
+data/admin-password.txt
