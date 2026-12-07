@@ -242,6 +242,12 @@ function confirmAge() {
   }
   ageOverlay.hidden = true;
   app.focus({ preventScroll: true });
+  const homeHero = app.querySelector(".home-hero");
+  if (homeHero) {
+    homeHero.classList.remove("is-entering");
+    void homeHero.offsetWidth;
+    homeHero.classList.add("is-entering");
+  }
 }
 
 function toggleMobileMenu() {
@@ -363,7 +369,7 @@ function render({ animateRoute = true } = {}) {
 
 function observePageReveals() {
   if (revealObserver) revealObserver.disconnect();
-  const targets = app.querySelectorAll(".section, .trust-strip, .feature-band, .content-page, .pairing-layout, .checkout-layout, .cart-layout");
+  const targets = app.querySelectorAll(".section, .home-brands, .trust-strip, .feature-band, .content-page, .pairing-layout, .checkout-layout, .cart-layout");
   if (!("IntersectionObserver" in window) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   revealObserver = new IntersectionObserver((entries, observer) => {
     for (const entry of entries) {
@@ -379,20 +385,35 @@ function observePageReveals() {
   });
 }
 
-function renderHome() {
+function renderHome({ animateIntro = true, tasteFeedback = "" } = {}) {
   const popular = selectFeaturedProducts();
   const featuredIds = new Set(popular.map((product) => String(product.id)));
   const saleProducts = rankProducts(state.products.filter((product) => product.onSale && product.inStock && product.purchasable !== false && !featuredIds.has(String(product.id)))).slice(0, 4);
   const categories = featuredCategories();
   const categoryHighlights = selectCategoryHighlights(categories);
   const preferences = Array.isArray(state.discovery.preferences) ? state.discovery.preferences : [];
+  const selectedCategories = categories.filter((category) => preferences.includes(category.slug));
+  const selectedTaste = formatNaturalList(selectedCategories.map((category) => category.name));
   const personalized = preferences.length > 0 || Object.values(state.discovery.categories || {}).some((score) => Number(score) > 0);
-  const recommendationTitle = preferences.length
+  const recommendationTitle = selectedCategories.length
     ? "O selecție pe gustul tău."
     : personalized ? "Descoperă următoarea ta poveste." : "Etichete alese cu grijă.";
-  const recommendationCopy = personalized
-    ? "Sugestii construite local din categoriile și produsele pe care le-ai explorat."
-    : "Descoperă selecția BeiCuStil: vinuri, spumante și distilate pentru mesele care se lungesc.";
+  const tailoredRecommendation = selectedCategories.length
+    ? `Ai ales ${escapeHTML(selectedTaste)}. Am pregătit câteva opțiuni în direcția aceasta.`
+    : personalized
+      ? "Am pregătit câteva idei inspirate de produsele pe care le-ai explorat."
+      : "Alege ce-ți place, iar noi îți pregătim câteva idei pe măsură.";
+  const welcomeTitle = personalized ? "Mica ta selecție" : "Bine ai venit";
+  const welcomeCopy = selectedCategories.length
+    ? `Pornim de la ${selectedTaste}.`
+    : personalized ? "Am păstrat câteva idei pornind de la ce ai răsfoit." : "Hai să găsim ceva frumos de împărțit.";
+  const tasteStatus = tasteFeedback === "reset"
+    ? "Am resetat sugestiile. Poți alege din nou oricând."
+    : tasteFeedback === "updated"
+      ? selectedCategories.length ? `Sugestiile tale sunt pregătite pentru ${selectedTaste}.` : "Am revenit la selecția noastră atent aleasă."
+      : selectedCategories.length ? `Selecție pentru ${selectedTaste}. Schimbă categoriile oricând.`
+        : personalized ? "Am pornit de la ce ai răsfoit. Alege și o categorie ca să rafinăm selecția."
+          : "Alege una sau mai multe categorii, apoi descoperă selecția ta.";
   const storySlugs = ["top-10-feteasca-alba", "top-10-tamaioasa-romaneasca", "top-10-cognac-vsop"];
   const stories = storySlugs.map((slug) => state.pages.find((page) => page.slug === slug)).filter(Boolean);
   const producerSlugs = [
@@ -421,7 +442,7 @@ function renderHome() {
   </a>`).join("");
   const heroTitle = escapeHTML(state.settings.heroTitle).split(String.fromCharCode(10)).map((line, index) => `<span${index === 1 ? ' class="home-hero-title-accent"' : ""}>${line}</span>`).join("<br>");
   app.innerHTML = `
-    <section class="home-hero">
+    <section class="home-hero${animateIntro ? " is-entering" : ""}">
       <div class="home-hero-inner">
         <div class="home-hero-copy">
           <p class="home-hero-kicker"><span>${escapeHTML(state.settings.heroEyebrow)}</span><i aria-hidden="true"></i><span>BEICUSTIL · DIN 2016</span></p>
@@ -448,13 +469,14 @@ function renderHome() {
     </section>
     <section class="section section-soft home-recommendations">
       <div class="page-shell">
-        <div class="section-heading"><div><p class="eyebrow">${personalized ? "O selecție pe gustul tău" : "Alese cu grijă"}</p><h2>${recommendationTitle}</h2><p>${recommendationCopy}</p></div><a class="text-link" href="#/shop">Răsfoiește magazinul <span aria-hidden="true">↗</span></a></div>
-        <div class="home-personalizer">
+        <div class="section-heading"><div><p class="eyebrow">${personalized ? "O selecție pe gustul tău" : "Alese cu grijă"}</p><h2>${recommendationTitle}</h2><p>${tailoredRecommendation}</p></div><a class="text-link" href="#/shop">Răsfoiește magazinul <span aria-hidden="true">↗</span></a></div>
+        <div class="home-personalizer${tasteFeedback ? " is-updating" : ""}">
           <div class="home-personalizer-copy"><strong>Ce ți-ar plăcea astăzi?</strong><span>Alege una sau mai multe categorii și potrivim selecția.</span></div>
           <div class="taste-chip-list" role="group" aria-label="Personalizează recomandările">
             ${categories.map((category) => `<button class="taste-chip${preferences.includes(category.slug) ? " is-selected" : ""}" type="button" data-action="home-taste" data-slug="${escapeHTML(category.slug)}" aria-pressed="${preferences.includes(category.slug)}">${escapeHTML(category.name)}<span aria-hidden="true">${preferences.includes(category.slug) ? "✓" : "+"}</span></button>`).join("")}
             ${personalized ? '<button class="taste-reset" type="button" data-action="clear-taste">Resetează sugestiile</button>' : ""}
           </div>
+          <p class="personalizer-status" role="status" aria-live="polite">${escapeHTML(tasteStatus)}</p>
           <small class="personalizer-note">Sugestiile se adaptează doar în acest browser; preferințele nu sunt trimise nicăieri.</small>
         </div>
         <div class="product-grid">${popular.map(productCard).join("")}</div>
@@ -478,6 +500,11 @@ function renderHome() {
       <div class="home-brands-heading"><p class="eyebrow">Din România și din lume</p><h2>Producători pe care îi îndrăgim.</h2><a class="text-link" href="#/page/crame">Cunoaște toate cramele <span aria-hidden="true">↗</span></a></div>
       <div class="home-brand-grid">${producerCards}</div>
     </section>`;
+  const welcomeSignature = app.querySelector(".home-hero-signature > span:last-child");
+  if (welcomeSignature) {
+    welcomeSignature.classList.add("home-welcome-copy");
+    welcomeSignature.innerHTML = `<span>${escapeHTML(welcomeTitle)}</span><strong>${escapeHTML(welcomeCopy)}</strong>`;
+  }
   attachImageFallbacks();
 }
 
@@ -486,6 +513,12 @@ function featuredCategories() {
   const found = preferred.map((slug) => state.categories.find((category) => category.slug === slug)).filter(Boolean);
   const remaining = state.categories.filter((category) => !found.some((item) => item.id === category.id) && !category.parent && Number(category.count) > 0).sort((a, b) => Number(b.count) - Number(a.count));
   return [...found, ...remaining].slice(0, 4);
+}
+
+function formatNaturalList(items) {
+  const values = items.filter(Boolean);
+  if (values.length < 2) return values[0] || "";
+  return `${values.slice(0, -1).join(", ")} și ${values[values.length - 1]}`;
 }
 
 function selectCategoryHighlights(categories) {
@@ -1064,19 +1097,17 @@ function handleClick(event) {
       : [...preferences, slug];
     state.discovery = profile;
     saveStorage(STORAGE_KEYS.discovery, profile);
-    renderHome();
+    renderHome({ animateIntro: false, tasteFeedback: "updated" });
     [...app.querySelectorAll('[data-action="home-taste"]')].find((item) => item.dataset.slug === slug)?.focus({ preventScroll: true });
     observePageReveals();
-    showToast("Gata — sugestiile tale sunt actualizate.");
     return;
   }
   if (actionControl?.dataset.action === "clear-taste") {
     state.discovery = { categories: {}, viewed: [], averagePriceMinor: 0, preferences: [] };
     saveStorage(STORAGE_KEYS.discovery, state.discovery);
-    renderHome();
+    renderHome({ animateIntro: false, tasteFeedback: "reset" });
     app.querySelector('[data-action="home-taste"]')?.focus({ preventScroll: true });
     observePageReveals();
-    showToast("Am resetat sugestiile. Poți alege din nou oricând.");
     return;
   }
   if (actionControl?.dataset.action === "open-cart") {
@@ -1201,6 +1232,8 @@ function addToCart(id, quantity) {
   recordProductInterest(product, "cart");
   saveStorage(STORAGE_KEYS.cart, state.cart);
   updateCartCount();
+  replayAnimation(document.querySelector("#cart-count"), "is-bumping");
+  replayAnimation(document.querySelector("#mobile-cart-count"), "is-bumping");
   openCartDrawer();
 }
 
@@ -1218,11 +1251,19 @@ function toggleFavorite(id) {
   const { path } = routeParts();
   if (path === "/favorites") renderFavorites();
   else if (path.startsWith("/product/")) renderProduct(path.slice("/product/".length));
-  else render();
-  const favoriteControl = [...app.querySelectorAll('[data-action="favorite"]')].find((item) => item.dataset.id === normalizedId);
+  const isFavorite = state.favorites.includes(normalizedId);
+  const favoriteControls = [...app.querySelectorAll('[data-action="favorite"]')].filter((item) => item.dataset.id === normalizedId);
+  favoriteControls.forEach((control) => {
+    control.classList.toggle("selected", isFavorite);
+    control.setAttribute("aria-pressed", String(isFavorite));
+    control.setAttribute("aria-label", isFavorite ? "Elimină din favorite" : "Adaugă la favorite");
+    if (control.closest(".detail-buy")) control.textContent = isFavorite ? "♥" : "♡";
+    replayAnimation(control, "is-popping");
+  });
+  const favoriteControl = favoriteControls[0];
   if (favoriteControl) favoriteControl.focus({ preventScroll: true });
   else app.focus({ preventScroll: true });
-  showToast(state.favorites.includes(normalizedId) ? "Produs salvat la favorite." : "Produs eliminat din favorite.");
+  showToast(isFavorite ? "Produs salvat la favorite." : "Produs eliminat din favorite.");
 }
 
 function submitCheckout(event) {
@@ -1538,6 +1579,14 @@ function showToast(message) {
   toast.textContent = message;
   toastRegion.append(toast);
   window.setTimeout(() => toast.remove(), 3200);
+}
+
+function replayAnimation(element, className) {
+  if (!element) return;
+  element.classList.remove(className);
+  void element.offsetWidth;
+  element.classList.add(className);
+  element.addEventListener("animationend", () => element.classList.remove(className), { once: true });
 }
 
 function renderCategory(slug, query = new URLSearchParams()) {
